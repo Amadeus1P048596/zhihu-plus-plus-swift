@@ -129,6 +129,7 @@ final class CommentSessionStore: ObservableObject {
         cancelActiveSubmissionForLevelChange()
         dismissComposer(for: activeLevel)
         preserveActiveDraft()
+        galleryDestination = nil
         navigationPath = Array(path.prefix(1))
         draft = drafts[activeLevel] ?? CommentComposerDraft()
         draft.replyTargetCommentID = nil
