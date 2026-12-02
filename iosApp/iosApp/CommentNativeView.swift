@@ -96,18 +96,6 @@ private struct CommentThreadContainer: View {
                 close: closeReplies
             )
         }
-        .fullScreenCover(
-            item: Binding(
-                get: { store.galleryDestination },
-                set: { store.galleryBindingChanged(to: $0) }
-            )
-        ) { destination in
-            NativeMediaGallery(
-                urls: destination.urls,
-                initialIndex: destination.initialIndex,
-                accessibilityPrefix: "comment_media"
-            )
-        }
         .alert(
             item: Binding(
                 get: { store.message },
@@ -185,7 +173,6 @@ private struct CommentReplySheetView: View {
         .background(Color(uiColor: .systemBackground).ignoresSafeArea())
         .modifier(CommentSheetPresentationModifier())
         .accessibilityIdentifier("comment_reply_sheet")
-        .onDisappear(perform: close)
     }
 
     private var personBinding: Binding<Bool> {
@@ -321,6 +308,16 @@ private struct CommentLevelView: View {
         .accessibilityIdentifier(level == .root ? "comment_root" : "comment_direct_replies")
         .sheet(item: $posterDocument) { document in
             NativeContentPosterShareView(document: document)
+        }
+        .fullScreenCover(item: Binding(
+            get: { store.activeLevel == level ? store.galleryDestination : nil },
+            set: { if store.activeLevel == level { store.galleryBindingChanged(to: $0) } }
+        )) { destination in
+            NativeMediaGallery(
+                urls: destination.urls,
+                initialIndex: destination.initialIndex,
+                accessibilityPrefix: "comment_media"
+            )
         }
     }
 

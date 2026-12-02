@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import XCTest
 @testable import iosApp
 
@@ -202,6 +203,60 @@ final class CommentStoreTests: XCTestCase {
         XCTAssertEqual(store.composerPresentation, .active(level: .root))
     }
 
+    func testReplyImageOpensAboveRepliesAndReturnsToSameSheet() async throws {
+        let level = CommentLevelKey.replies(rootCommentID: "root")
+        let media = CommentMediaDTO(kind: .image, url: URL(fileURLWithPath: "/fixture.png"))
+        let reply = fixtureComment(id: "reply", media: [media])
+        let model = CommentHostModel(
+            route: CommentThreadRouteDTO(subject: .answer(1), initialLevel: level),
+            accountStore: KeychainAccountStore(service: #function),
+            repository: CommentRepositoryStub(pages: [
+                .success(CommentPageResult(items: [reply], nextURL: nil, isEnd: true))
+            ]),
+            onPersonNavigate: { _ in }
+        )
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previousKeyWindow = scene.keyWindow
+        let window = UIWindow(windowScene: scene)
+        let host = UIHostingController(rootView: NavigationStack { CommentNavigationPage(model: model) })
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            previousKeyWindow?.makeKey()
+        }
+
+        try await waitForPresentation {
+            host.presentedViewController?.viewIfLoaded?.window != nil &&
+                host.presentedViewController?.transitionCoordinator == nil &&
+                model.store.activePage.items.first?.id == reply.id
+        }
+        let replies = try XCTUnwrap(host.presentedViewController)
+        model.store.openMedia(commentID: reply.id, mediaID: media.id)
+        try await waitForPresentation {
+            replies.presentedViewController?.viewIfLoaded?.window != nil &&
+                replies.presentedViewController?.transitionCoordinator == nil
+        }
+        XCTAssertEqual(model.store.activeLevel, level)
+
+        model.store.galleryBindingChanged(to: nil)
+        try await waitForPresentation { replies.presentedViewController == nil }
+        XCTAssertTrue(host.presentedViewController === replies)
+        XCTAssertEqual(model.store.activeLevel, level)
+    }
+
+    private func waitForPresentation(
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        _ condition: () -> Bool
+    ) async throws {
+        let deadline = Date().addingTimeInterval(5)
+        while !condition(), Date() < deadline {
+            try await Task.sleep(nanoseconds: 30_000_000)
+        }
+        XCTAssertTrue(condition(), "Timed out waiting for the expected modal presentation", file: file, line: line)
+    }
+
     func testReplySheetSwipeDismissRequiresLeadingEdgeAndHorizontalIntent() {
         XCTAssertTrue(CommentReplySheetSwipePolicy.shouldDismiss(
             startLocation: CGPoint(x: 20, y: 200),
@@ -350,7 +405,8 @@ final class CommentStoreTests: XCTestCase {
         id: String,
         liked: Bool = false,
         likes: Int = 0,
-        childCount: Int = 0
+        childCount: Int = 0,
+        media: [CommentMediaDTO] = []
     ) -> CommentDTO {
         CommentDTO(
             id: id,
@@ -362,7 +418,7 @@ final class CommentStoreTests: XCTestCase {
             likeCount: likes,
             childCommentCount: childCount,
             embeddedReplies: [],
-            media: []
+            media: media
         )
     }
 
