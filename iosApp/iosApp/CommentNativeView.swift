@@ -787,7 +787,12 @@ private struct CommentEmojiPicker: View {
                     ForEach(CommentEmojiCatalog.entries) { emoji in
                         Button { onSelect(emoji) } label: {
                             VStack(spacing: 3) {
-                                Text(emoji.symbol).font(.title2)
+                                if let image = CommentEmoji.image(at: emoji.staticImageURL) {
+                                    Image(uiImage: image)
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(width: 28, height: 28)
+                                }
                                 Text(emoji.placeholder.dropFirst().dropLast())
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
@@ -884,24 +889,113 @@ private struct CommentRichText: View {
     var body: some View {
         let pointSize = bodyPointSize * contentPresentation.fontScale
         let bodyFont = Font.system(size: pointSize)
-        Text(CommentAttributedText.value(from: html, bodyFont: bodyFont))
-            .font(bodyFont)
-            .lineSpacing(contentPresentation.extraLineSpacing(for: pointSize))
-            .environment(\.openURL, OpenURLAction { url in
-                guard let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" else {
-                    return .discarded
-                }
-                guard !CommentAttributedText.isKnownInternalZhihuURL(url) else { return .discarded }
-                return .systemAction(url)
-            })
+        let value = CommentAttributedText.value(from: html, bodyFont: bodyFont)
+        let spacing = contentPresentation.extraLineSpacing(for: pointSize)
+        Group {
+            if let text = CommentEmoticonText.attributed(value, pointSize: pointSize, lineSpacing: spacing) {
+                CommentEmoticonText(text: text, spokenText: String(value.characters))
+            } else {
+                Text(value).font(bodyFont).lineSpacing(spacing)
+            }
+        }
     }
 }
 
-private enum CommentAttributedText {
+extension CommentEmoji {
+    static func image(at url: URL) -> UIImage? {
+        UIImage(named: "CommentEmoticons/\(url.lastPathComponent)")
+    }
+}
+
+struct CommentEmoticonText: UIViewRepresentable {
+    let text: NSAttributedString
+    let spokenText: String
+
+    static func attributed(_ value: AttributedString, pointSize: CGFloat, lineSpacing: CGFloat) -> NSAttributedString? {
+        let string = String(value.characters)
+        guard string.contains("[") else { return nil }
+        let text = NSMutableAttributedString(string: string)
+        let font = UIFont.systemFont(ofSize: pointSize)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = lineSpacing
+        text.addAttributes([.font: font, .foregroundColor: UIColor.label, .paragraphStyle: paragraph],
+                           range: NSRange(location: 0, length: text.length))
+        for run in value.runs {
+            guard let indices = Range(run.range, in: string) else { continue }
+            let range = NSRange(indices, in: string)
+            let intent = run.inlinePresentationIntent ?? []
+            var traits: UIFontDescriptor.SymbolicTraits = []
+            if intent.contains(.stronglyEmphasized) { traits.insert(.traitBold) }
+            if intent.contains(.emphasized) { traits.insert(.traitItalic) }
+            let base = intent.contains(.code) ? UIFont.monospacedSystemFont(ofSize: pointSize, weight: .regular) : font
+            if let descriptor = base.fontDescriptor.withSymbolicTraits(base.fontDescriptor.symbolicTraits.union(traits)) {
+                text.addAttribute(.font, value: UIFont(descriptor: descriptor, size: pointSize), range: range)
+            }
+            if run.strikethroughStyle != nil { text.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: range) }
+            if let link = run.link { text.addAttribute(.link, value: link, range: range) }
+        }
+        var hasImage = false
+        for match in string.matches(of: #/\[[^\[\]\r\n]+\]/#).reversed() {
+            let token = String(match.output)
+            guard let range = Range(match.range, in: value) else { continue }
+            let part = value[range]
+            guard part.inlinePresentationIntent?.contains(.code) != true,
+                  let url = part.imageURL ?? CommentEmojiCatalog.byPlaceholder[token]?.staticImageURL,
+                  let image = CommentEmoji.image(at: url) else { continue }
+            let attachment = NSTextAttachment()
+            attachment.image = image
+            attachment.accessibilityLabel = token
+            let height = pointSize * 1.2
+            attachment.bounds = CGRect(x: 0, y: font.descender, width: height * image.size.width / image.size.height, height: height)
+            let replacement = NSMutableAttributedString(attachment: attachment)
+            let target = NSRange(match.range, in: string)
+            replacement.addAttributes(text.attributes(at: target.location, effectiveRange: nil), range: NSRange(location: 0, length: 1))
+            text.replaceCharacters(in: target, with: replacement)
+            hasImage = true
+        }
+        return hasImage ? text : nil
+    }
+
+    func makeUIView(context: Context) -> CommentLinkTextView {
+        let view = CommentLinkTextView(usingTextLayoutManager: false)
+        view.isEditable = false
+        view.isScrollEnabled = false
+        view.backgroundColor = .clear
+        view.textContainerInset = .zero
+        view.textContainer.lineFragmentPadding = 0
+        view.linkTextAttributes = [.foregroundColor: UIColor.tintColor]
+        return view
+    }
+
+    func updateUIView(_ view: CommentLinkTextView, context: Context) {
+        if view.attributedText != text { view.attributedText = text }
+        view.accessibilityLabel = spokenText
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: CommentLinkTextView, context: Context) -> CGSize? {
+        let width = proposal.width ?? ceil(text.size().width)
+        return uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+    }
+
+    // Let the comment row handle touches outside links.
+    final class CommentLinkTextView: UITextView {
+        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+            guard super.point(inside: point, with: event) else { return false }
+            let glyph = layoutManager.glyphIndex(for: point, in: textContainer)
+            guard glyph < layoutManager.numberOfGlyphs,
+                  layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer).contains(point)
+            else { return false }
+            let index = layoutManager.characterIndexForGlyph(at: glyph)
+            return textStorage.attribute(.link, at: index, effectiveRange: nil) != nil
+        }
+    }
+}
+
+enum CommentAttributedText {
     static func value(from html: String, bodyFont: Font) -> AttributedString {
         let source = CommentHTMLMediaParser.project(html).textHTML
         var result = AttributedString()
-        for block in QARichContentParser.blocks(from: source) {
+        for block in QARichContentParser.blocks(from: source, inlineImage: CommentEmojiCatalog.inlineImage) {
             if !result.characters.isEmpty { result.append(AttributedString("\n")) }
             switch block {
             case let .paragraph(_, runs), let .heading(_, _, runs), let .quote(_, runs), let .segment(_, _, runs):
@@ -915,6 +1009,7 @@ private enum CommentAttributedText {
                 )
             case let .code(_, _, text), let .formula(_, text):
                 var code = AttributedString(text)
+                code.inlinePresentationIntent = .code
                 code.font = bodyFont.monospaced()
                 result.append(code)
             case .image, .video, .divider:
@@ -922,21 +1017,23 @@ private enum CommentAttributedText {
             }
         }
         return result.characters.isEmpty
-            ? AttributedString(CommentEmojiCatalog.renderedText(QARichContentParser.plainText(source)))
+            ? AttributedString(QARichContentParser.plainText(source))
             : result
     }
 
     private static func append(_ runs: [QAInlineRun], bodyFont: Font, to result: inout AttributedString) {
         for run in runs {
-            var part = AttributedString(CommentEmojiCatalog.renderedText(run.text))
+            var part = AttributedString(run.text)
+            part.imageURL = run.imageURL
             var presentation: InlinePresentationIntent = []
             if run.style.contains(.strong) { presentation.insert(.stronglyEmphasized) }
             if run.style.contains(.emphasis) { presentation.insert(.emphasized) }
+            if run.style.contains(.code) { presentation.insert(.code) }
             if !presentation.isEmpty { part.inlinePresentationIntent = presentation }
             if run.style.contains(.strikethrough) { part.strikethroughStyle = .single }
             if run.style.contains(.code) { part.font = bodyFont.monospaced() }
-            if let destination = run.link,
-               let url = QABodyLinkResolver.url(destination),
+            if case let .external(url) = run.link,
+               let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
                !isKnownInternalZhihuURL(url) {
                 part.link = url
             }
@@ -962,7 +1059,7 @@ private enum CommentAttributedText {
         }
     }
 
-    static func isKnownInternalZhihuURL(_ url: URL) -> Bool {
+    private static func isKnownInternalZhihuURL(_ url: URL) -> Bool {
         guard let host = url.host?.lowercased() else { return false }
         return host == "zhihu.com" || host.hasSuffix(".zhihu.com")
     }
