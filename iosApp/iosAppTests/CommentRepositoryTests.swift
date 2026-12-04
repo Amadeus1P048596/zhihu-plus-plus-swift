@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import XCTest
 @testable import iosApp
 
@@ -190,6 +191,52 @@ final class CommentRepositoryTests: XCTestCase {
     func testCommentEmojiCatalogRendersKnownPlaceholdersAndKeepsUnknownText() {
         XCTAssertEqual(CommentEmojiCatalog.renderedText("你好[微笑][吃瓜]"), "你好😊🍉")
         XCTAssertEqual(CommentEmojiCatalog.renderedText("[未知]"), "[未知]")
+    }
+
+    @MainActor
+    func testDogeRendersAsOneInlineImage() throws {
+        let value = CommentAttributedText.value(from: "<p>[doge][doge][未知]</p>", bodyFont: .body)
+        let text = try XCTUnwrap(CommentEmoticonText.attributed(value, pointSize: 17, lineSpacing: 0))
+        XCTAssertEqual(text.string, "\u{FFFC}\u{FFFC}[未知]")
+        let doge = try XCTUnwrap(CommentEmojiCatalog.byPlaceholder["[doge]"])
+        for index in 0..<2 {
+            let icon = try XCTUnwrap(text.attribute(.attachment, at: index, effectiveRange: nil) as? NSTextAttachment)
+            XCTAssertEqual(icon.image?.pngData(), CommentEmoji.image(at: doge.staticImageURL)?.pngData())
+            XCTAssertEqual(icon.bounds.height, 20.4, accuracy: 0.1)
+        }
+    }
+
+    @MainActor
+    func testOfficialCommentEmojiImagesAreBundledAndPickerTokensAreUnique() throws {
+        XCTAssertEqual(CommentEmojiCatalog.variants.count, 87)
+        XCTAssertEqual(CommentEmojiCatalog.entries.count, 84)
+        XCTAssertEqual(Set(CommentEmojiCatalog.entries.map(\.id)).count, CommentEmojiCatalog.entries.count)
+        for emoji in CommentEmojiCatalog.variants {
+            XCTAssertNotNil(CommentEmoji.image(at: emoji.staticImageURL), emoji.placeholder)
+        }
+        XCTAssertNil(CommentEmojiCatalog.byPlaceholder["[未知]"])
+    }
+
+    @MainActor
+    func testInlineCommentEmojiKeepsOriginalVariantAndSurroundingLink() throws {
+        let variants = CommentEmojiCatalog.variants.filter { $0.placeholder == "[感谢]" }
+        XCTAssertEqual(variants.count, 2)
+        XCTAssertEqual(CommentEmojiCatalog.byPlaceholder["[感谢]"], variants.first)
+        let second = try XCTUnwrap(variants.last)
+        let html = """
+        <p>前<a href="https://example.org"><strong>链接<img class="sticker" src="\(second.staticImageURL)" alt="[感谢]"></strong></a>[doge][未知]</p>
+        """
+        let text = CommentAttributedText.value(from: html, bodyFont: .body)
+        XCTAssertEqual(String(text.characters), "前链接[感谢][doge][未知]")
+        let image = try XCTUnwrap(text.runs.first { $0.imageURL != nil })
+        XCTAssertEqual(image.imageURL, second.staticImageURL)
+        XCTAssertEqual(image.link?.absoluteString, "https://example.org")
+        XCTAssertTrue(image.inlinePresentationIntent?.contains(.stronglyEmphasized) == true)
+        let rendered = try XCTUnwrap(CommentEmoticonText.attributed(text, pointSize: 17, lineSpacing: 2))
+        let index = (rendered.string as NSString).range(of: "\u{FFFC}").location
+        XCTAssertEqual((rendered.attribute(.link, at: index, effectiveRange: nil) as? URL)?.absoluteString, "https://example.org")
+        let unknown = CommentAttributedText.value(from: "<img data-zhihu-emoticon='[新表情]' alt='[新表情]'>", bodyFont: .body)
+        XCTAssertEqual(String(unknown.characters), "[新表情]")
     }
 
     private func makeRepository() -> URLSessionCommentRepository {

@@ -490,12 +490,14 @@ struct QAInlineRun: Identifiable, Hashable, Sendable {
     let text: String
     let style: QAInlineStyle
     let link: QALinkDestination?
+    let imageURL: URL?
 
-    init(id: UUID = UUID(), text: String, style: QAInlineStyle = [], link: QALinkDestination? = nil) {
+    init(id: UUID = UUID(), text: String, style: QAInlineStyle = [], link: QALinkDestination? = nil, imageURL: URL? = nil) {
         self.id = id
         self.text = text
         self.style = style
         self.link = link
+        self.imageURL = imageURL
     }
 }
 

@@ -3,8 +3,10 @@ import Foundation
 /// Projects Zhihu's HTML into the immutable block vocabulary consumed by SwiftUI.
 /// Unknown tags retain their text instead of becoming tappable or being flattened into a WebView.
 enum QARichContentParser {
-    static func blocks(from html: String) -> [QABodyBlock] {
-        var parser = Parser(html: html)
+    typealias InlineImageResolver = ([String: String]) -> (text: String, url: URL?)?
+
+    static func blocks(from html: String, inlineImage: InlineImageResolver? = nil) -> [QABodyBlock] {
+        var parser = Parser(html: html, inlineImage: inlineImage)
         let blocks = parser.parse()
         if !blocks.isEmpty { return blocks }
         let fallback = plainText(html)
@@ -28,6 +30,7 @@ enum QARichContentParser {
 
     private struct Parser {
         let html: String
+        let inlineImage: InlineImageResolver?
         var blocks: [QABodyBlock] = []
         var runs: [QAInlineRun] = []
         var style: QAInlineStyle = []
@@ -282,9 +285,9 @@ enum QARichContentParser {
             )
         }
 
-        mutating func appendText(_ value: String) {
+        mutating func appendText(_ value: String, imageURL: URL? = nil) {
             guard !value.isEmpty else { return }
-            let run = QAInlineRun(text: value, style: style, link: links.last)
+            let run = QAInlineRun(text: value, style: style, link: links.last, imageURL: imageURL)
             if listStack.isEmpty {
                 runs.append(run)
             } else {
@@ -340,11 +343,15 @@ enum QARichContentParser {
                 var text = run.text.replacingOccurrences(of: "[\\t ]+", with: " ", options: .regularExpression)
                 if index == 0 { text = text.trimmingCharacters(in: .whitespaces) }
                 if index == result.count - 1 { text = text.trimmingCharacters(in: .whitespaces) }
-                return QAInlineRun(id: run.id, text: text, style: run.style, link: run.link)
+                return QAInlineRun(id: run.id, text: text, style: run.style, link: run.link, imageURL: run.imageURL)
             }.filter { !$0.text.isEmpty }
         }
 
         mutating func appendImageOrFormula(_ tag: HTMLTag) {
+            if let emoji = inlineImage?(tag.attributes) {
+                appendText(emoji.text, imageURL: emoji.url)
+                return
+            }
             let className = tag.attributes["class"] ?? ""
             if className.contains("ztext-math") || tag.attributes["data-formula"] != nil || tag.attributes["data-tex"] != nil {
                 let latex = tag.attributes["data-formula"] ?? tag.attributes["data-tex"] ?? tag.attributes["alt"]

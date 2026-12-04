@@ -105,6 +105,7 @@
 		0B400000000000000000012 /* NativeTranslationAvailabilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B300000000000000000012 /* NativeTranslationAvailabilityTests.swift */; };
 		0B400000000000000000013 /* QuestionAnswerFeatureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B300000000000000000013 /* QuestionAnswerFeatureTests.swift */; };
 		0E200000000000000000001 /* KaTeXResources in Resources */ = {isa = PBXBuildFile; fileRef = 0E100000000000000000001 /* KaTeXResources */; };
+		CF2000000000000000000001 /* CommentEmoticons in Resources */ = {isa = PBXBuildFile; fileRef = CF1000000000000000000001 /* CommentEmoticons */; };
 		0E200000000000000000002 /* QAKaTeXRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E100000000000000000002 /* QAKaTeXRenderer.swift */; };
 		0E400000000000000000001 /* KaTeXResourceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E300000000000000000001 /* KaTeXResourceTests.swift */; };
 		0F200000000000000000001 /* NativeContentPosterShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F100000000000000000001 /* NativeContentPosterShare.swift */; };
@@ -223,6 +224,7 @@
 		0B300000000000000000012 /* NativeTranslationAvailabilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeTranslationAvailabilityTests.swift; sourceTree = "<group>"; };
 		0B300000000000000000013 /* QuestionAnswerFeatureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuestionAnswerFeatureTests.swift; sourceTree = "<group>"; };
 		0E100000000000000000001 /* KaTeXResources */ = {isa = PBXFileReference; lastKnownFileType = folder; path = KaTeXResources; sourceTree = "<group>"; };
+		CF1000000000000000000001 /* CommentEmoticons */ = {isa = PBXFileReference; lastKnownFileType = folder; path = CommentEmoticons; sourceTree = "<group>"; };
 		0E100000000000000000002 /* QAKaTeXRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QAKaTeXRenderer.swift; sourceTree = "<group>"; };
 		0E300000000000000000001 /* KaTeXResourceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KaTeXResourceTests.swift; sourceTree = "<group>"; };
 		0F100000000000000000001 /* NativeContentPosterShare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeContentPosterShare.swift; sourceTree = "<group>"; };
@@ -329,6 +331,7 @@
 				0B10000000000000000002A /* SearchNativeView.swift */,
 				0B10000000000000000002B /* ZhihuAPIClient.swift */,
 				0E100000000000000000001 /* KaTeXResources */,
+				CF1000000000000000000001 /* CommentEmoticons */,
 				0E100000000000000000002 /* QAKaTeXRenderer.swift */,
 				0F100000000000000000001 /* NativeContentPosterShare.swift */,
 				0F100000000000000000002 /* NativeClipboardZhihuLink.swift */,
@@ -466,6 +469,7 @@
 				0A1B2C3D4E5F600100000003 /* Assets.xcassets in Resources */,
 				0A1B2C3D4E5F600100000004 /* LaunchScreen.storyboard in Resources */,
 				0E200000000000000000001 /* KaTeXResources in Resources */,
+				CF2000000000000000000001 /* CommentEmoticons in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

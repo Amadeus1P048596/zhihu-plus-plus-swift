@@ -202,55 +202,94 @@ struct CommentSubmissionSnapshotDTO: Equatable {
     let replyToCommentID: String?
 }
 
-struct CommentEmoji: Identifiable, Hashable {
+struct CommentEmoji: Decodable, Identifiable, Hashable {
     let placeholder: String
-    let symbol: String
+    let staticImageURL: URL
 
     var id: String { placeholder }
+
+    enum CodingKeys: String, CodingKey {
+        case placeholder
+        case staticImageURL = "static_image_url"
+    }
 }
 
 enum CommentEmojiCatalog {
-    static let entries: [CommentEmoji] = [
-        .init(placeholder: "[微笑]", symbol: "😊"),
-        .init(placeholder: "[大笑]", symbol: "😄"),
-        .init(placeholder: "[笑哭]", symbol: "😂"),
-        .init(placeholder: "[飙泪笑]", symbol: "🤣"),
-        .init(placeholder: "[害羞]", symbol: "☺️"),
-        .init(placeholder: "[捂脸]", symbol: "🤦"),
-        .init(placeholder: "[捂嘴]", symbol: "🤭"),
-        .init(placeholder: "[思考]", symbol: "🤔"),
-        .init(placeholder: "[好奇]", symbol: "🧐"),
-        .init(placeholder: "[酷]", symbol: "😎"),
-        .init(placeholder: "[白眼]", symbol: "🙄"),
-        .init(placeholder: "[惊讶]", symbol: "😮"),
-        .init(placeholder: "[流泪]", symbol: "😢"),
-        .init(placeholder: "[大哭]", symbol: "😭"),
-        .init(placeholder: "[生气]", symbol: "😠"),
-        .init(placeholder: "[发火]", symbol: "🤬"),
-        .init(placeholder: "[调皮]", symbol: "😜"),
-        .init(placeholder: "[尴尬]", symbol: "😅"),
-        .init(placeholder: "[可怜]", symbol: "🥺"),
-        .init(placeholder: "[口罩]", symbol: "😷"),
-        .init(placeholder: "[爱]", symbol: "😍"),
-        .init(placeholder: "[红心]", symbol: "❤️"),
-        .init(placeholder: "[赞]", symbol: "👍"),
-        .init(placeholder: "[赞同]", symbol: "👍"),
-        .init(placeholder: "[握手]", symbol: "🤝"),
-        .init(placeholder: "[感谢]", symbol: "🙏"),
-        .init(placeholder: "[拜托]", symbol: "🙏"),
-        .init(placeholder: "[耶]", symbol: "✌️"),
-        .init(placeholder: "[吃瓜]", symbol: "🍉"),
-        .init(placeholder: "[柠檬]", symbol: "🍋"),
-        .init(placeholder: "[蹲]", symbol: "🧎"),
-        .init(placeholder: "[潜水]", symbol: "🤿"),
-        .init(placeholder: "[嘘]", symbol: "🤫"),
-        .init(placeholder: "[发呆]", symbol: "😶"),
-        .init(placeholder: "[魔性笑]", symbol: "😆"),
-        .init(placeholder: "[开心]", symbol: "🥳"),
+    private struct Catalog: Decodable {
+        let stickers: [CommentEmoji]
+    }
+
+    static let variants: [CommentEmoji] = {
+        guard let url = Bundle.main.url(forResource: "catalog", withExtension: "json", subdirectory: "CommentEmoticons"),
+              let data = try? Data(contentsOf: url),
+              let catalog = try? JSONDecoder().decode(Catalog.self, from: data) else { return [] }
+        return catalog.stickers
+    }()
+
+    static let entries: [CommentEmoji] = {
+        var seen = Set<String>()
+        return variants.filter { seen.insert($0.placeholder).inserted }
+    }()
+    static let byPlaceholder = Dictionary(uniqueKeysWithValues: entries.map { ($0.placeholder, $0) })
+    private static let byFilename = Dictionary(grouping: variants) { $0.staticImageURL.lastPathComponent }
+
+    static func inlineImage(_ attributes: [String: String]) -> (text: String, url: URL?)? {
+        let marker = attributes["data-zhihu-emoticon"]
+        let label = attributes["alt"] ?? marker
+        if let raw = attributes["src"], let url = URL(string: raw),
+           let host = url.host?.lowercased(), host.hasSuffix(".zhimg.com"),
+           let choices = byFilename[url.lastPathComponent],
+           let emoji = choices.first(where: { $0.placeholder == label }) ?? choices.first {
+            return (emoji.placeholder, emoji.staticImageURL)
+        }
+        let isSticker = attributes["class"]?.split(whereSeparator: \.isWhitespace).contains("sticker") == true
+        guard let token = [marker, label].compactMap({ $0 }).first(where: { $0.hasPrefix("[") && $0.hasSuffix("]") }),
+              marker != nil || isSticker else { return nil }
+        return (token, byPlaceholder[token]?.staticImageURL)
+    }
+
+    // Plain-text copies keep the existing system emoji substitutions.
+    private static let plainTextSymbols: [(placeholder: String, symbol: String)] = [
+        ("[微笑]", "😊"),
+        ("[大笑]", "😄"),
+        ("[笑哭]", "😂"),
+        ("[飙泪笑]", "🤣"),
+        ("[害羞]", "☺️"),
+        ("[捂脸]", "🤦"),
+        ("[捂嘴]", "🤭"),
+        ("[思考]", "🤔"),
+        ("[好奇]", "🧐"),
+        ("[酷]", "😎"),
+        ("[白眼]", "🙄"),
+        ("[惊讶]", "😮"),
+        ("[流泪]", "😢"),
+        ("[大哭]", "😭"),
+        ("[生气]", "😠"),
+        ("[发火]", "🤬"),
+        ("[调皮]", "😜"),
+        ("[尴尬]", "😅"),
+        ("[可怜]", "🥺"),
+        ("[口罩]", "😷"),
+        ("[爱]", "😍"),
+        ("[红心]", "❤️"),
+        ("[赞]", "👍"),
+        ("[赞同]", "👍"),
+        ("[握手]", "🤝"),
+        ("[感谢]", "🙏"),
+        ("[拜托]", "🙏"),
+        ("[耶]", "✌️"),
+        ("[吃瓜]", "🍉"),
+        ("[柠檬]", "🍋"),
+        ("[蹲]", "🧎"),
+        ("[潜水]", "🤿"),
+        ("[嘘]", "🤫"),
+        ("[发呆]", "😶"),
+        ("[魔性笑]", "😆"),
+        ("[开心]", "🥳"),
     ]
 
     static func renderedText(_ source: String) -> String {
-        entries.reduce(source) { text, entry in
+        plainTextSymbols.reduce(source) { text, entry in
             text.replacingOccurrences(of: entry.placeholder, with: entry.symbol)
         }
     }
